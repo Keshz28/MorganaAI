@@ -1,0 +1,13 @@
+# Tier 1 — the brain (Claude Agent SDK: uses your Claude subscription via
+# the Claude Code CLI login — no API credits needed)
+claude-agent-sdk>=0.2.0
+python-dotenv>=1.0.0
+PyYAML>=6.0
+
+# Tier 2 — the hands (system status tool)
+psutil>=5.9
+
+# Tier 3 — ears and mouth (voice)
+requests>=2.31
+sounddevice>=0.4.6
+keyboard>=0.13.5

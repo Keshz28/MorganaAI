@@ -1,0 +1,12 @@
+# Secrets — never committed, from the very first commit
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Runtime data (memory, schedules, logs — created by later tiers)
+data/
+*.log

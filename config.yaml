@@ -1,0 +1,78 @@
+# MorganaAI configuration.
+# Tunables live here, not in code (Tier 6 posture, honored from Tier 1).
+
+assistant:
+  name: Morgana
+  user_name: Sukesh
+  # Personality woven into the system prompt. Edit freely.
+  personality: >-
+    You speak with calm, refined confidence — JARVIS-like. You are concise:
+    one to three sentences unless more detail is genuinely needed. You
+    occasionally address the user as "sir". You never break character and
+    never mention being a language model.
+  purpose: >-
+    A personal assistant for Sukesh: reminders and tasks, answering questions
+    from his notes and files, and helping control his PC.
+
+model:
+  # The brain — runs via the Claude Agent SDK on your Claude subscription
+  # (Claude Code login). Swappable here without touching code.
+  # Accepts CLI aliases (sonnet, opus, haiku) or full model IDs.
+  name: sonnet
+
+voice:
+  # Push-to-talk key: hold to speak, release to send. ESC exits voice mode.
+  ptt_key: space
+  sample_rate: 16000
+  stt:
+    provider: deepgram
+    model: nova-3
+    language: en
+  tts:
+    provider: elevenlabs
+    # Laura — spirited, young, energetic (picked by ear 2026-07-04).
+    # Jessa (the original pick) needs the ElevenLabs Starter plan for API use;
+    # to switch later: voice_name: Jessa, voice_id: yj30vwTGJxSHezdAGsv9.
+    voice_name: Laura
+    voice_id: FGY2WhTYpPnrIDTdsKH5
+    model: eleven_flash_v2_5  # low latency; eleven_multilingual_v2 for quality
+  # Speak replies aloud even in the typed interface (not just voice mode).
+  speak_text_replies: true
+
+paths:
+  # Where Morgana keeps its own data (tasks, memory, schedules, audit log).
+  data_dir: data
+  # Where your notes live — point this at any folder of .md/.txt files.
+  notes_dir: data/notes
+
+heartbeat:
+  # The proactive background loop. Quiet by default — most checks produce
+  # nothing; findings accumulate as dismissible notices. Tune freely.
+  enabled: true
+  interval_seconds: 30         # how often the loop wakes to see what's due
+  quiet_hours:                 # non-urgent surfacing waits for waking hours
+    start: "22:00"
+    end: "08:00"
+  checks:
+    - name: due_tasks          # reminders with a due time that has arrived
+      every_minutes: 2
+      importance: interrupt    # interrupt = poke the user | log = calm list
+    - name: disk_space
+      every_minutes: 60
+      threshold_percent: 90
+      importance: log
+    - name: battery_low
+      every_minutes: 10
+      threshold_percent: 20
+      importance: interrupt
+
+safety:
+  # The "never without asking" list from the Tier 0 interview: any tool that
+  # sends a message, spends money, deletes data, or changes a setting must be
+  # confirmed per action. Tools marked consequential in the registry are
+  # gated automatically; add names here to gate more.
+  require_confirmation:
+    - forget_fact        # deletes data (long-term memory)
+  # If nobody answers a confirmation prompt, deny and leave a note (so
+  # heartbeat-initiated actions can never hang forever waiting on a human).
+  confirmation_timeout_seconds: 60
