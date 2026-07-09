@@ -20,6 +20,7 @@ Notes on this backend:
 import asyncio
 import os
 import threading
+import uuid
 from dataclasses import dataclass
 from typing import Callable
 
@@ -65,6 +66,8 @@ class ModelProvider:
         os.environ.pop("ANTHROPIC_API_KEY", None)
 
         self._config = config
+        # Running session totals — the face's diagnostics panel reads these.
+        self.usage = {"tokens": 0, "output_tokens": 0, "cost": 0.0, "turns": 0}
         self._loop = asyncio.new_event_loop()
         threading.Thread(target=self._loop.run_forever, daemon=True).start()
 
@@ -101,6 +104,25 @@ class ModelProvider:
             can_use_tool=can_use_tool,
             max_turns=15,  # room for several tool calls before answering
             include_partial_messages=True,  # stream text as it's generated
+            # Isolate Morgana from the user's Claude Code environment. Left at
+            # SDK defaults, every turn silently pulls in the user's
+            # ~/.claude/settings.json + CLAUDE.md (setting_sources), *and*
+            # every claude.ai-connected MCP server (Vercel, Gmail, Figma,
+            # Drive, Netlify, ...) plus all installed skills and subagents —
+            # turning a one-sentence question into 150K+ tokens. Morgana is a
+            # standalone assistant with her own tool registry; she gets none
+            # of that. strict_mcp_config is the one that actually blocks the
+            # account-level MCP servers — setting_sources alone does not.
+            setting_sources=[],
+            strict_mcp_config=True,
+            agents=None,
+            plugins=[],
+            # A brand-new session id every launch. Without this the CLI resumes
+            # the previous run's transcript, so Morgana carries stale framing
+            # across restarts ("still no internet, sir") and quietly re-bills
+            # the old context. Real cross-session persistence is the Tier 4
+            # long-term memory, not raw transcript resumption.
+            session_id=str(uuid.uuid4()),
         )
         self._client = ClaudeSDKClient(options)
         try:
@@ -166,6 +188,17 @@ class ModelProvider:
                         on_tool(block.name.removeprefix("mcp__morgana__"), block.input)
             elif isinstance(message, ResultMessage):
                 result.stop_reason = message.subtype
+                usage = message.usage or {}
+                if isinstance(usage, dict):
+                    self.usage["tokens"] += (
+                        usage.get("input_tokens", 0)
+                        + usage.get("cache_creation_input_tokens", 0)
+                        + usage.get("cache_read_input_tokens", 0)
+                        + usage.get("output_tokens", 0)
+                    )
+                    self.usage["output_tokens"] += usage.get("output_tokens", 0)
+                self.usage["cost"] += message.total_cost_usd or 0.0
+                self.usage["turns"] += 1
                 if self._config:
                     from . import audit
 

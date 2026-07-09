@@ -55,8 +55,8 @@ def _wrap(t: Tool, config: dict | None):
 
 def build_registry(config: dict) -> list[Tool]:
     """Assemble all tools. Import here so each module stays self-contained."""
-    from .. import memory, notices
-    from . import notes, system, tasks
+    from .. import applications, memory, notices
+    from . import apply, jobs_tools, notes, system, tasks
 
     return [
         *tasks.tools(config),
@@ -64,6 +64,9 @@ def build_registry(config: dict) -> list[Tool]:
         *system.tools(config),
         *memory.tools(config),
         *notices.tools(config),
+        *jobs_tools.tools(config),
+        *apply.tools(config),
+        *applications.tools(config),
     ]
 
 

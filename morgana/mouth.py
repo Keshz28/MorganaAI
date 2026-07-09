@@ -59,6 +59,38 @@ class Mouth:
         self._buffer = ""
         self._idle.wait()
 
+    @property
+    def speaking(self) -> bool:
+        """True while sentences are queued or playing (wake mode uses this to
+        avoid hearing itself)."""
+        return not self._idle.is_set()
+
+    def say_cached(self, text: str) -> None:
+        """Speak a short fixed phrase, synthesized once and cached to disk —
+        instant playback and zero quota after the first use. Used for the
+        wake acknowledgment ('Yes, sir?')."""
+        import hashlib
+
+        from .config import PROJECT_ROOT
+
+        cache = PROJECT_ROOT / "data" / "voice-samples" / (
+            "ack-" + hashlib.sha1(f"{self._voice_id}:{text}".encode()).hexdigest()[:12] + ".pcm"
+        )
+        if not cache.exists():
+            response = requests.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{self._voice_id}",
+                params={"output_format": "pcm_22050"},
+                headers={"xi-api-key": self._key, "Content-Type": "application/json"},
+                json={"text": text, "model_id": self._model},
+                timeout=30,
+            )
+            response.raise_for_status()
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_bytes(response.content)
+        data = cache.read_bytes()
+        with sd.RawOutputStream(samplerate=_PCM_RATE, channels=1, dtype="int16") as out:
+            out.write(data[: len(data) - (len(data) % 2)])
+
     def stop(self) -> None:
         """Cut playback now — the user is interrupting."""
         self._stop.set()

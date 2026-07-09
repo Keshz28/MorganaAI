@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MORGANA</title>
+<style>
+  :root {
+    --bg: #050301;
+    --amber: #f0b429;
+    --amber-dim: #8a6414;
+    --teal: #4fd1c5;
+    --text: #d9cfc0;
+    --muted: #6b6357;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1200px 800px at 50% 30%, #0d0803 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    overflow: hidden;
+  }
+
+  header {
+    margin-top: 4vh; text-align: center; user-select: none;
+  }
+  header h1 {
+    font-size: 28px; font-weight: 300; letter-spacing: 14px;
+    color: var(--amber); text-indent: 14px;
+  }
+  #status {
+    margin-top: 8px; font-size: 12px; letter-spacing: 4px;
+    text-transform: uppercase; color: var(--muted);
+    transition: color .4s;
+  }
+
+  /* ---------- the orb ---------- */
+  #stage { position: relative; margin-top: 5vh; width: 260px; height: 260px; flex-shrink: 0; }
+  .ring, .core, .halo {
+    position: absolute; border-radius: 50%;
+    top: 50%; left: 50%; transform: translate(-50%, -50%);
+  }
+  .halo {
+    width: 260px; height: 260px;
+    background: radial-gradient(circle, rgba(240,180,41,.14) 0%, transparent 65%);
+    animation: breathe 5s ease-in-out infinite;
+  }
+  .ring {
+    width: 190px; height: 190px;
+    border: 1px solid rgba(240,180,41,.25);
+    box-shadow: 0 0 40px rgba(240,180,41,.12), inset 0 0 40px rgba(240,180,41,.06);
+    animation: spin 24s linear infinite;
+  }
+  .ring::before {
+    content: ""; position: absolute; inset: -1px; border-radius: 50%;
+    border: 1px solid transparent;
+    border-top-color: rgba(240,180,41,.7);
+    filter: blur(.4px);
+  }
+  .core {
+    width: 110px; height: 110px;
+    background:
+      radial-gradient(circle at 38% 35%, rgba(255,235,190,.95) 0%, rgba(240,180,41,.85) 28%, rgba(138,100,20,.85) 65%, rgba(20,12,2,.9) 100%);
+    box-shadow: 0 0 60px rgba(240,180,41,.45), 0 0 140px rgba(240,180,41,.18);
+    animation: breathe 5s ease-in-out infinite;
+  }
+
+  /* per-state looks */
+  body[data-state="listening"] { --amber: #4fd1c5; }
+  body[data-state="listening"] .core {
+    background:
+      radial-gradient(circle at 38% 35%, rgba(220,255,250,.95) 0%, rgba(79,209,197,.85) 30%, rgba(23,94,88,.9) 68%, rgba(2,16,14,.95) 100%);
+    box-shadow: 0 0 70px rgba(79,209,197,.55), 0 0 160px rgba(79,209,197,.22);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  body[data-state="listening"] .halo {
+    background: radial-gradient(circle, rgba(79,209,197,.2) 0%, transparent 65%);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  body[data-state="listening"] .ring { border-color: rgba(79,209,197,.35); animation-duration: 6s; }
+  body[data-state="listening"] #status { color: var(--teal); }
+
+  body[data-state="thinking"] .core { animation: breathe 0.9s ease-in-out infinite; }
+  body[data-state="thinking"] .ring { animation-duration: 2.5s; }
+  body[data-state="thinking"] #status { color: var(--amber); }
+
+  body[data-state="speaking"] .core {
+    animation: pulse 0.55s ease-in-out infinite;
+    box-shadow: 0 0 90px rgba(240,180,41,.65), 0 0 200px rgba(240,180,41,.3);
+  }
+  body[data-state="speaking"] .ring { animation-duration: 8s; }
+  body[data-state="speaking"] #status { color: var(--amber); }
+
+  @keyframes breathe {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50%      { transform: translate(-50%, -50%) scale(1.07); }
+  }
+  @keyframes pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50%      { transform: translate(-50%, -50%) scale(1.13); }
+  }
+  @keyframes spin {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to   { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+
+  /* ---------- transcript ---------- */
+  #log {
+    margin-top: 4vh; width: min(680px, 90vw); flex: 1;
+    overflow-y: auto; padding-bottom: 4vh;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 24px);
+            mask-image: linear-gradient(to bottom, transparent 0, black 24px);
+  }
+  #log::-webkit-scrollbar { width: 0; }
+  .msg { margin: 10px 0; line-height: 1.55; font-size: 14.5px; animation: rise .3s ease; }
+  .msg .who {
+    font-size: 10px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--muted); display: block; margin-bottom: 2px;
+  }
+  .msg.user  { color: #9c9282; }
+  .msg.morgana { color: var(--text); }
+  .msg.morgana .who { color: var(--amber-dim); }
+  .msg.notice { color: var(--teal); font-size: 13px; opacity: .85; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+  #hint {
+    position: fixed; bottom: 12px; left: 0; right: 0; text-align: center;
+    font-size: 11px; letter-spacing: 2px; color: #453e33; user-select: none;
+  }
+</style>
+</head>
+<body data-state="standby">
+  <header>
+    <h1>MORGANA</h1>
+    <div id="status">standing by</div>
+  </header>
+
+  <div id="stage">
+    <div class="halo"></div>
+    <div class="ring"></div>
+    <div class="core"></div>
+  </div>
+
+  <div id="log"></div>
+  <div id="hint">say &ldquo;Morgana&rdquo; followed by your command &nbsp;&middot;&nbsp; neural mesh online</div>
+
+<script>
+  const body = document.body;
+  const status = document.getElementById("status");
+  const log = document.getElementById("log");
+  const LABELS = {
+    standby: "standing by",
+    listening: "listening…",
+    thinking: "processing…",
+    speaking: "speaking",
+  };
+  let currentReply = null;
+
+  function addMsg(cls, who, text) {
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+    div.innerHTML = '<span class="who">' + who + '</span><span class="body"></span>';
+    div.querySelector(".body").textContent = text;
+    log.appendChild(div);
+    while (log.children.length > 60) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function connect() {
+    const es = new EventSource("/events");
+    es.onmessage = (e) => {
+      const ev = JSON.parse(e.data);
+      if (ev.type === "state") {
+        body.dataset.state = ev.value;
+        status.textContent = LABELS[ev.value] || ev.value;
+      } else if (ev.type === "user") {
+        currentReply = null;
+        addMsg("user", "you", ev.text);
+      } else if (ev.type === "delta") {
+        if (!currentReply) currentReply = addMsg("morgana", "morgana", "");
+        currentReply.querySelector(".body").textContent += ev.text;
+        log.scrollTop = log.scrollHeight;
+      } else if (ev.type === "reply_done") {
+        currentReply = null;
+      } else if (ev.type === "notice") {
+        addMsg("notice", "noticed", ev.text);
+      }
+    };
+    es.onerror = () => {
+      status.textContent = "reconnecting…";
+      es.close();
+      setTimeout(connect, 2000);
+    };
+  }
+  connect();
+</script>
+</body>
+</html>

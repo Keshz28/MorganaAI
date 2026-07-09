@@ -1,16 +1,38 @@
-"""Entry point — text REPL by default, push-to-talk voice with --voice.
+"""Entry point — text REPL by default, voice modes by flag.
 
 Run with:  python -m morgana          (typed — the forever fallback/debug path)
-           python -m morgana --voice  (hold-to-talk, spoken replies)
+           python -m morgana --voice  (hold SPACE to talk, spoken replies)
+           python -m morgana --wake   (open mic: say "Wake up, Morgana")
 
-Both are thin adapters around the exact same brain.
+All are thin adapters around the exact same brain.
 """
 
+import socket
 import sys
 
 from .brain import Morgana
 from .config import load_config
 from .provider import ModelProvider, ProviderError
+
+# Held for the life of the process — binding this loopback port is our
+# single-instance lock. A second Morgana (e.g. auto-start + a manual launch)
+# fails to bind and exits, instead of two instances fighting over the mic and
+# the face port and serving each other's stale replies.
+_LOCK_PORT = 7769
+_instance_lock: socket.socket | None = None
+
+
+def _acquire_single_instance() -> bool:
+    global _instance_lock
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", _LOCK_PORT))
+        s.listen(1)
+    except OSError:
+        s.close()
+        return False
+    _instance_lock = s  # keep it open for the whole run
+    return True
 
 
 def main() -> None:
@@ -20,6 +42,13 @@ def main() -> None:
 
     config = load_config()
     name = config["assistant"]["name"].upper()
+
+    if not _acquire_single_instance():
+        print(
+            f"[{name}] Another Morgana is already running — nothing to do. "
+            f"(Close it first if you meant to restart her.)"
+        )
+        return
 
     from . import audit, memory
     from .config import build_system_prompt
@@ -57,28 +86,18 @@ def main() -> None:
 
     heartbeat = None
     if config["heartbeat"].get("enabled", True):
-        heartbeat = Heartbeat(
-            config,
-            on_interrupt=lambda msg: print(f"\n[{name} noticed] {msg}\n", flush=True),
-        )
+
+        def surface(msg: str) -> None:
+            print(f"\n[{name} noticed] {msg}\n", flush=True)
+            from . import face as _face
+
+            _face.emit({"type": "notice", "text": msg})
+
+        heartbeat = Heartbeat(config, on_interrupt=surface)
         heartbeat.start()
 
-    if "--voice" in sys.argv:
-        from .ears import VoiceError
-        from .voice import run_voice
-
-        try:
-            run_voice(morgana, config)
-        except VoiceError as e:
-            print(f"[{name}] {e}")
-            sys.exit(1)
-        finally:
-            provider.close()
-        return
-
-    # Speak typed-mode replies too, when a TTS key is available. The text
-    # path stays fully functional without one — speech is an add-on, never
-    # a dependency.
+    # One shared mouth for every interface, when a TTS key is available.
+    # Speech is an add-on, never a dependency.
     import os
 
     mouth = None
@@ -90,6 +109,63 @@ def main() -> None:
             mouth = Mouth(config)
         except VoiceError as e:
             print(f"[{name}] (voice off: {e})")
+
+    # The face — the user's own MORGANA HUD design, mirroring every interface.
+    from . import face
+
+    def chat_turn(text: str) -> str:
+        """Typed input from the face UI -> the same brain, spoken aloud too."""
+        print(f"\n[face] you > {text}")
+        reply_parts: list[str] = []
+
+        def on_text(delta: str) -> None:
+            reply_parts.append(delta)
+            if mouth:
+                mouth.feed(delta)
+
+        try:
+            morgana.run_turn(
+                text,
+                on_text=on_text,
+                on_tool=lambda tool, args: print(f"  [face] [{tool}] {args}", flush=True),
+            )
+            if mouth:
+                mouth.finish()
+        except ProviderError as e:
+            if mouth:
+                mouth.stop()
+            return f"Apologies, sir — {e}"
+        reply = "".join(reply_parts)
+        print(f"[face] {name.lower()} > {reply}\n")
+        return reply
+
+    face.set_chat_handler(chat_turn)
+
+    from . import metrics
+
+    face.set_metrics_handler(lambda: metrics.collect(provider, config))
+    face_url = face.start(config)
+    if face_url:
+        print(f"[{name}] Face online at {face_url}")
+
+    if "--voice" in sys.argv or "--wake" in sys.argv:
+        from .ears import VoiceError
+
+        try:
+            if "--wake" in sys.argv:
+                from .wake import run_wake
+
+                run_wake(morgana, config, mouth=mouth)
+            else:
+                from .voice import run_voice
+
+                run_voice(morgana, config, mouth=mouth)
+        except VoiceError as e:
+            print(f"[{name}] {e}")
+            sys.exit(1)
+        finally:
+            provider.close()
+        return
 
     print(f"{name} core online. Type your message, or /quit to exit.\n")
 
@@ -124,10 +200,19 @@ def main() -> None:
         if mouth:
             mouth.stop()  # a new command cuts off any reply still playing
 
+        face.emit({"type": "user", "text": user_text})
+        face.emit({"type": "state", "value": "thinking"})
+        spoke = False
+
         def on_text(delta: str) -> None:
+            nonlocal spoke
+            if not spoke:
+                face.emit({"type": "state", "value": "speaking"})
+                spoke = True
             print(delta, end="", flush=True)
             if mouth:
                 mouth.feed(delta)
+            face.emit({"type": "delta", "text": delta})
 
         print(f"{config['assistant']['name'].lower()} > ", end="", flush=True)
         try:
@@ -144,6 +229,8 @@ def main() -> None:
             if mouth:
                 mouth.stop()
             print(f"\n[{name}] {e}\n")
+        face.emit({"type": "reply_done"})
+        face.emit({"type": "state", "value": "standby"})
 
 
 if __name__ == "__main__":

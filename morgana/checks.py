@@ -61,8 +61,33 @@ def battery_low(config: dict, params: dict) -> str | None:
     return f"Battery at {battery.percent:.0f}% and not charging."
 
 
+def job_radar(config: dict, params: dict) -> str | None:
+    """Surface newly posted IT/freelance jobs from the open job boards."""
+    from . import jobs
+
+    new = jobs.find_new(config)
+    if not new:
+        return None
+    top = new[: params.get("announce_count", 4)]
+    lines = [f"{j['title']} @ {j['company'] or j['source']} ({j['location']})" for j in top]
+    more = f" (+{len(new) - len(top)} more)" if len(new) > len(top) else ""
+    return f"{len(new)} new IT job(s): " + "; ".join(lines) + more
+
+
+def application_replies(config: dict, params: dict) -> str | None:
+    """Notice replies to job applications Morgana has sent (Stage 4)."""
+    from . import applications
+
+    replies = applications.check_replies(config)
+    if not replies:
+        return None
+    return "Reply to your application: " + "; ".join(replies)
+
+
 CHECKS = {
     "due_tasks": due_tasks,
     "disk_space": disk_space,
     "battery_low": battery_low,
+    "job_radar": job_radar,
+    "application_replies": application_replies,
 }

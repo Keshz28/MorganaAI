@@ -11,3 +11,8 @@ psutil>=5.9
 requests>=2.31
 sounddevice>=0.4.6
 keyboard>=0.13.5
+
+# Wake word — "Wake up, Morgana" (offline detection, no account needed)
+# Model folder: data/wake/vosk-model-small-en-us-0.15 (~40MB, downloaded once
+# from https://alphacephei.com/vosk/models/)
+vosk>=0.3.45

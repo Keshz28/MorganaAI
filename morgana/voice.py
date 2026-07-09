@@ -22,13 +22,13 @@ from .provider import ProviderError
 _MIN_RECORD_SECONDS = 0.4  # ignore accidental taps
 
 
-def run_voice(morgana: Morgana, config: dict) -> None:
+def run_voice(morgana: Morgana, config: dict, mouth: Mouth | None = None) -> None:
     name = config["assistant"]["name"]
     ptt_key = config["voice"]["ptt_key"]
     sample_rate = config["voice"]["sample_rate"]
 
     ears = Ears(config)
-    mouth = Mouth(config)
+    mouth = mouth or Mouth(config)
 
     print(f"\n{name.upper()} voice online.")
     print(f"Hold [{ptt_key.upper()}] and speak; release to send. [ESC] to exit.\n")

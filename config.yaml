@@ -11,13 +11,20 @@ assistant:
     occasionally address the user as "sir". You never break character and
     never mention being a language model.
   purpose: >-
-    A personal assistant for Sukesh: reminders and tasks, answering questions
-    from his notes and files, and helping control his PC.
+    A personal assistant for Sukesh: reminders and tasks; answering questions
+    from his notes and files; checking his PC's status; remembering durable
+    facts about him; and job-hunting help — she watches open job boards for
+    new IT/freelance roles, tells him about them, and can draft and (on his
+    explicit approval) send email applications with his resume attached, then
+    track replies.
 
 model:
-  # The brain — runs via the Claude Agent SDK on your Claude subscription
-  # (Claude Code login). Swappable here without touching code.
-  # Accepts CLI aliases (sonnet, opus, haiku) or full model IDs.
+  # The brain — runs via the Claude Agent SDK on your Claude subscription.
+  #
+  # TO CHANGE HER SPEED vs SMARTS: edit the one word below, then restart her.
+  #   haiku  = fastest replies, lighter on your subscription (great for voice)
+  #   sonnet = slower, smarter reasoning for harder questions   <-- current
+  #   opus   = smartest, slowest, heaviest usage
   name: sonnet
 
 voice:
@@ -38,6 +45,88 @@ voice:
     model: eleven_flash_v2_5  # low latency; eleven_multilingual_v2 for quality
   # Speak replies aloud even in the typed interface (not just voice mode).
   speak_text_replies: true
+
+wake:
+  # Open-mic standby ("python -m morgana --wake"): Vosk listens locally,
+  # fully offline, no account. Nothing leaves the machine until she's
+  # addressed by name.
+  #
+  # Say "Morgana, <command>" in one breath and she answers it directly.
+  # A bare "Wake up, Morgana" still gets "Yes, sir?" + listening.
+  model_path: data/wake/vosk-model-small-en-us-0.15
+  # Fragments that count as her name. Vosk's small model hears "Morgana" as
+  # "more gonna" — these substrings match that AND the clean spelling. If she
+  # misses your voice, read the console's heard-lines and add what your
+  # pronunciation produces.
+  name_tokens:
+    - "morgan"               # matches "morgan", "morgana"
+    - "more gon"             # matches "more gonna" (Vosk's usual rendering)
+  ack: "Yes, sir?"           # spoken acknowledgment (synthesized once, cached)
+  silence_seconds: 0.8       # this much quiet ends your command (lower = snappier)
+  max_command_seconds: 15    # hard cap per command
+  speech_threshold: 500      # mic energy that counts as speech (raise if noisy room)
+  debug_heard: true          # print what Deepgram heard next to each command
+  exit_hotkey: ctrl+alt+m    # global — plain ESC would kill her from any app
+
+face:
+  # The HUD — your MORGANA design, served from design-src/. Mirrors her state
+  # and conversation; typing in its console reaches the same brain. Pure
+  # decoration: closing the tab never stops Morgana.
+  enabled: true
+  port: 7770
+  auto_open: true            # open the page when Morgana starts
+  # Bar scales for the live usage rows in CORE DIAGNOSTICS: full bar = this
+  # much. Tune to your own sense of "a heavy session/month".
+  token_bar_scale: 500000    # AI TOKENS bar is full at 500K tokens
+  cost_bar_scale_usd: 10.0   # AI COST EQ bar is full at $10 equivalent
+
+jobs:
+  # Job radar — free open job boards (LinkedIn/JobStreet block programs, but
+  # the same company postings appear here). Filtered for IT + your job types.
+  sources: [remoteok, remotive, arbeitnow]
+  # Matched against job TITLE + TAGS. Multi-word entries avoid false hits
+  # (e.g. "data engineer" not bare "data", which caught "data entry").
+  it_keywords:
+    - developer
+    - software engineer
+    - backend engineer
+    - frontend engineer
+    - full stack
+    - fullstack
+    - programmer
+    - web developer
+    - python
+    - javascript
+    - typescript
+    - java developer
+    - php
+    - golang
+    - devops
+    - cloud engineer
+    - data engineer
+    - data scientist
+    - data analyst
+    - machine learning
+    - ml engineer
+    - ai engineer
+    - it support
+    - sysadmin
+    - system administrator
+    - network engineer
+    - security engineer
+    - cybersecurity
+    - qa engineer
+    - test engineer
+    - mobile developer
+    - android
+    - ios
+    - react
+    - node
+    - wordpress
+    - database
+  # Which arrangements to accept. "any" = every IT job (local or overseas,
+  # any arrangement). Or list: freelance, contract, remote, part time.
+  job_types: [any]
 
 paths:
   # Where Morgana keeps its own data (tasks, memory, schedules, audit log).
@@ -65,6 +154,21 @@ heartbeat:
       every_minutes: 10
       threshold_percent: 20
       importance: interrupt
+    - name: job_radar          # new IT/freelance jobs from open job boards
+      every_minutes: 45
+      announce_count: 4        # how many to name in the notice (rest as "+N more")
+      importance: interrupt    # you asked to be notified; only NEW jobs ever fire
+    - name: application_replies  # replies to applications she sent (Stage 4)
+      every_minutes: 30
+      importance: interrupt
+
+email:
+  # Sending job applications on your behalf (Stage 3). Needs a Gmail App
+  # Password in .env (GMAIL_ADDRESS + GMAIL_APP_PASSWORD) — see .env.example.
+  from_name: Sukesh
+  # Your resume + supporting documents live here; all files are attached.
+  documents_dir: data/documents
+  subject_template: "Application for {role}"
 
 safety:
   # The "never without asking" list from the Tier 0 interview: any tool that
@@ -73,6 +177,7 @@ safety:
   # gated automatically; add names here to gate more.
   require_confirmation:
     - forget_fact        # deletes data (long-term memory)
+    - send_application   # sends a real email on your behalf
   # If nobody answers a confirmation prompt, deny and leave a note (so
   # heartbeat-initiated actions can never hang forever waiting on a human).
   confirmation_timeout_seconds: 60
